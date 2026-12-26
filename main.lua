@@ -1,10 +1,11 @@
 --!nonstrict
 --[[
-	remenant hub  -  main.lua
+	remenant hub  -  main.lua (v1.1.0)
 	GUI Framework: Hexium UI (Credits preserved)
 	Target PlaceId: 6403373529
 	- Rounded corners on all 4 corners of the window & intro overlay
-	- Tab order: 1. Home (credits + Discord) | 2. Visuals (Highlight ESP + Tracers) | ... | Settings
+	- Tab order: 1. Home | 2. Visuals | 3. Modules | 4. Settings | 5. Changelog
+	- Combined Near/Far distance range slider in Visuals
 	- All Visuals settings can be toggled and adjusted live
 ]]
 
@@ -13,6 +14,7 @@
 --==============================================================================
 local Config = {
 	MenuName = "remenant hub",
+	Version = "v1.1.0",
 	TargetPlaceId = 6403373529,
 	ToggleKey = Enum.KeyCode.RightShift,
 
@@ -29,7 +31,7 @@ local Config = {
 	-- card at the bottom of the sidebar
 	ShowStatus = true,
 	StatusTitle = "remenant hub",
-	StatusText = "Place 6403373529",
+	StatusText = "v1.1.0 • 6403373529",
 
 	-- background dots
 	Particles = true,
@@ -575,6 +577,33 @@ function Section:Slider(text, min, max, initial, fn, fmt)
 	end)
 	w.render(initial)
 	if fn then w:OnChange(fn) end
+	return w
+end
+
+function Section:RangeSlider(text, min, max, lo, hi, fn, fmt)
+	local w, row = self:_widget(text, 48, { lo, hi })
+	label(row, text, 15, Theme.Text)
+	local readout = label(row, "", 15, Theme.Muted, Fonts.Regular, { TextXAlignment = Enum.TextXAlignment.Right })
+	local hit, track, bar = sliderTrack(row)
+	local a, b = dot(track, 14, Theme.Accent), dot(track, 14, Theme.Accent)
+	w.render = function(v)
+		local t0 = math.clamp((v[1] - min) / (max - min), 0, 1)
+		local t1 = math.clamp((v[2] - min) / (max - min), 0, 1)
+		a.Position, b.Position = UDim2.fromScale(t0, 0.5), UDim2.fromScale(t1, 0.5)
+		bar.Position, bar.Size = UDim2.fromScale(t0, 0), UDim2.fromScale(math.max(0, t1 - t0), 1)
+		local f = fmt or "%.0f"
+		readout.Text = string.format(f, v[1]) .. " – " .. string.format(f, v[2])
+	end
+	local active = 1
+	draggable(self.ui, hit, function(x, _, _, first)
+		local v = math.round(min + (max - min) * x)
+		local cur = w:Get()
+		if first then active = math.abs(v - cur[1]) <= math.abs(v - cur[2]) and 1 or 2 end
+		local nextValue = active == 1 and { math.min(v, cur[2]), cur[2] } or { cur[1], math.max(v, cur[1]) }
+		if nextValue[1] ~= cur[1] or nextValue[2] ~= cur[2] then w:Set(nextValue) end
+	end)
+	w.render(w.value)
+	if fn then w:OnChange(function(v) fn(v[1], v[2]) end) end
 	return w
 end
 
@@ -1358,7 +1387,7 @@ local function startVisualsEngine(ui)
 end
 
 --==============================================================================
--- MENU (1. Home | 2. Visuals | 3. Modules | 4. Settings)
+-- MENU (1. Home | 2. Visuals | 3. Modules | 4. Settings | 5. Changelog)
 --==============================================================================
 RemoteLoader:Register("example", "modules/example.luau")
 
@@ -1369,7 +1398,7 @@ startVisualsEngine(ui)
 local home = ui:Tab("Home", "Home", "Welcome, " .. LocalPlayer.DisplayName)
 
 local about = home:Section("About & Credits", 1)
-about:Label(Config.MenuName .. " (Target PlaceId: " .. tostring(Config.TargetPlaceId) .. ")")
+about:Label(Config.MenuName .. " " .. Config.Version .. " (PlaceId: " .. tostring(Config.TargetPlaceId) .. ")")
 about:Label("UI Credits: " .. Config.Credits, true)
 about:Label("Discord: " .. Config.DiscordInvite, true)
 about:Label("Toggle key: " .. Config.ToggleKey.Name, true)
@@ -1406,11 +1435,9 @@ end)
 espTuning:ColorPicker("Far Color (Away)", VisualSettings.FarColor, function(c)
 	VisualSettings.FarColor = c
 end)
-espTuning:Slider("Near Distance", 5, 150, VisualSettings.NearDistance, function(v)
-	VisualSettings.NearDistance = v
-end, "%.0f m")
-espTuning:Slider("Far Distance", 50, 600, VisualSettings.FarDistance, function(v)
-	VisualSettings.FarDistance = v
+espTuning:RangeSlider("Distance Gradient", 5, 600, VisualSettings.NearDistance, VisualSettings.FarDistance, function(nearD, farD)
+	VisualSettings.NearDistance = nearD
+	VisualSettings.FarDistance = farD
 end, "%.0f m")
 espTuning:Slider("Max Distance", 100, 1500, VisualSettings.MaxDistance, function(v)
 	VisualSettings.MaxDistance = v
@@ -1450,3 +1477,15 @@ local function particlesOn() return V.particles end
 field:Slider("Density", 10, 100, V.count, nil, "%.0f dots"):Bind(V, "count"):EnabledIf(particlesOn)
 field:Slider("Link distance", 40, 180, V.linkDistance, nil, "%.0f px"):Bind(V, "linkDistance"):EnabledIf(particlesOn)
 field:Slider("Cursor force", 0, 3, V.force, nil, "%.1fx"):Step(0.1):Bind(V, "force"):EnabledIf(particlesOn)
+
+---- 5. Changelog --------------------------------------------------------------
+local changelogTab = ui:Tab("Changelog", "Notes", "Version history and patch notes.")
+
+local v110 = changelogTab:Section(Config.Version .. " (Current)", 1)
+v110:Label("Added: Changelog tab at the bottom of the sidebar.", false)
+v110:Label("Patched: Combined Near Distance and Far Distance into one RangeSlider (Distance Gradient).", true)
+v110:Label("Removed: Duplicate separate Near Distance and Far Distance sliders.", true)
+
+local v100 = changelogTab:Section("v1.0.0 (Initial Modular Build)", 2)
+v100:Label("Added: remenant hub branding, Hexium UI credits, Discord invite copy, and Visuals tab (Highlight ESP + color-matched Tracers).", false)
+v100:Label("Patched: Rounded 4-corner framing on window and intro overlay; lazy GitHub module loader for PlaceId 6403373529.", true)
